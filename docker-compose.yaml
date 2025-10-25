@@ -1,0 +1,13 @@
+
+services:
+  tritonserver:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./triton-repo:/models
+    command:
+      - tritonserver
+      - --model-repository=/models
+      - --strict-readiness=true
+      - --exit-on-error=true

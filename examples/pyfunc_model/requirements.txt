@@ -1,0 +1,4 @@
+mlflow_backend
+torch
+numpy
+tritonclient[http]

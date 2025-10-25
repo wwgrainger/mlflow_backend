@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    io.kompose.service: localstack
+  name: localstack
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      io.kompose.service: localstack
+  template:
+    metadata:
+      labels:
+        io.kompose.service: localstack
+    spec:
+      containers:
+        - env:
+            - name: DATA_DIR
+              value: /tmp/localstack/data
+            - name: SERVICES
+              value: s3
+          image: localstack/localstack:4.6.0
+          name: localstack
+          ports:
+            - containerPort: 4566
+              protocol: TCP
+      restartPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    io.kompose.service: localstack
+  name: localstack
+  namespace: default
+spec:
+  type: NodePort
+  ports:
+    - name: "4566"
+      port: 4566
+      targetPort: 4566
+      nodePort: 30566
+  selector:
+    io.kompose.service: localstack

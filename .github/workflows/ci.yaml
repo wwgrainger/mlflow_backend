@@ -1,0 +1,235 @@
+name: ci
+
+on: push
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: python -m pip install pre-commit
+      shell: bash
+    - run: python -m pip freeze --local
+      shell: bash
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/pre-commit
+        key: pre-commit-3|${{ env.pythonLocation }}|${{ hashFiles('.pre-commit-config.yaml') }}
+    - run: |
+        pre-commit run --all-files --show-diff-on-failure --color=always
+      shell: bash
+      env:
+        POETRY_HTTP_BASIC_GRAINGER_ARTIFACTORY_PASSWORD: ${{ steps.get-artifactory-creds.outputs.access-token }}
+        POETRY_HTTP_BASIC_GRAINGER_ARTIFACTORY_USERNAME: ${{ steps.get-artifactory-creds.outputs.username }}
+
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@master
+        with:
+          python-version: '3.12'
+
+      - name: Install poetry
+        id: install-poetry
+        run: |
+          pipx install poetry==1.8.3
+        shell: bash
+
+      - name: Install dependancies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install nox==2025.2.9 requests
+        shell: bash
+
+      - name: Run Tests
+        shell: bash
+        run: |
+          source .venv/bin/activate
+          nox -s unit_tests
+        env:
+          POETRY_HTTP_BASIC_GRAINGER_ARTIFACTORY_PASSWORD: ${{ steps.get-artifactory-creds.outputs.access-token }}
+          POETRY_HTTP_BASIC_GRAINGER_ARTIFACTORY_USERNAME: ${{ steps.get-artifactory-creds.outputs.username }}
+
+  integration-tests:
+    runs-on: Grainger-4cpu-linux-runner
+    needs: unit-tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@master
+        with:
+          python-version: '3.12'
+
+      - name: Install poetry
+        id: install-poetry
+        run: |
+          pipx install poetry==1.8.3
+        shell: bash
+
+      - name: Install dependancies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install nox==2025.2.9 requests
+        shell: bash
+
+      - name: Install dependancies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install nox==2025.2.9 requests
+        shell: bash
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Set up Docker Compose
+        uses: docker/setup-compose-action@v1
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Install kubectl
+        shell: bash
+        run: |
+          set -e -o pipefail
+
+          curl -LO "https://dl.k8s.io/release/v1.33.3/bin/linux/amd64/kubectl"
+          chmod 700 kubectl
+          sudo mv kubectl /usr/local/bin/kubectl
+
+      - name: Debug Info
+        run: |
+          env
+
+      - name: Setup Kind
+        run: |
+          go install sigs.k8s.io/kind@v0.29.0
+          kind create cluster --config ./tests/integration/manifests/kind.yaml
+          kubectl apply -f ./tests/integration/manifests/localstack.yaml
+
+      - name: Run Tests
+        shell: bash
+        run: |
+          source .venv/bin/activate
+          nox -s integration_tests
+        env:
+          POETRY_HTTP_BASIC_GRAINGER_ARTIFACTORY_PASSWORD: ${{ steps.get-artifactory-creds.outputs.access-token }}
+          POETRY_HTTP_BASIC_GRAINGER_ARTIFACTORY_USERNAME: ${{ steps.get-artifactory-creds.outputs.username }}
+          AWS_ACCESS_KEY_ID: mock-id
+          AWS_SECRET_ACCESS_KEY: mock-secret
+
+  e2e-python-tests:
+    runs-on: Grainger-4cpu-linux-runner
+    needs: [unit-tests, integration-tests]
+    strategy:
+      fail-fast: true
+      matrix:
+        test:
+        - e2e_python_tests(mlflow='2.12.2')
+        - e2e_python_tests(mlflow='2.13.2')
+        - e2e_python_tests(mlflow='2.14.3')
+        - e2e_python_tests(mlflow='2.15.1')
+        - e2e_python_tests(mlflow='2.16.2')
+        - e2e_python_tests(mlflow='2.17.2')
+        - e2e_python_tests(mlflow='2.18.0')
+        - e2e_python_tests(mlflow='2.19.0')
+        - e2e_python_tests(mlflow='2.20.4')
+        - e2e_python_tests(mlflow='2.21.3')
+        - e2e_python_tests(mlflow='2.22.1')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@master
+        with:
+          python-version: '3.12'
+
+      - name: Install poetry
+        id: install-poetry
+        run: |
+          pipx install poetry==1.8.3
+        shell: bash
+
+      - name: Install dependancies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install nox==2025.2.9 requests
+        shell: bash
+
+      - name: Run Tests
+        shell: bash
+        run: |
+          source .venv/bin/activate
+          nox -s "${{ matrix.test }}"
+        env:
+          POETRY_HTTP_BASIC_GRAINGER_ARTIFACTORY_PASSWORD: ${{ steps.get-artifactory-creds.outputs.access-token }}
+          POETRY_HTTP_BASIC_GRAINGER_ARTIFACTORY_USERNAME: ${{ steps.get-artifactory-creds.outputs.username }}
+
+  e2e-triton-test:
+    runs-on: Grainger-4cpu-linux-runner
+    timeout-minutes: 60
+    needs: [unit-tests, integration-tests]
+    strategy:
+      fail-fast: true
+      matrix:
+        test:
+        - session: e2e_triton_tests-3.12
+          python-version: '3.12'
+        - session: e2e_triton_tests-3.13
+          python-version: '3.13.5'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Set up Docker Compose
+        uses: docker/setup-compose-action@v1
+
+      - name: Setup Python
+        uses: actions/setup-python@master
+        with:
+          python-version: ${{ matrix.test.python-version }}
+
+      - name: Install poetry
+        id: install-poetry
+        run: |
+          pipx install poetry==1.8.3
+        shell: bash
+
+      - name: Install dependancies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install nox==2025.2.9 requests
+        shell: bash
+
+      - name: Run Tests
+        shell: bash
+        run: |
+          source .venv/bin/activate
+          nox -s ${{ matrix.test.session }}
+        env:
+          POETRY_HTTP_BASIC_GRAINGER_ARTIFACTORY_PASSWORD: ${{ steps.get-artifactory-creds.outputs.access-token }}
+          POETRY_HTTP_BASIC_GRAINGER_ARTIFACTORY_USERNAME: ${{ steps.get-artifactory-creds.outputs.username }}
