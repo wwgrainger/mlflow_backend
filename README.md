@@ -136,7 +136,7 @@ nox -s "e2e_triton_tests(python_version='3.13')"
 ```
 
 ## Contributing
-Issues and pull requests are welcome! Please include tests for new functionality and describe any Triton or MLflow version constraints that apply.
+We are actively growing `mlflow_backend` and would love your help. Please read the [contributing guide](CONTRIBUTING.md) for details on workflows, Conventional Commit requirements, and the expectation that every feature or bug fix ships with tests covering the relevant edge cases. Issues and pull requests that outline Triton or MLflow version constraints are especially helpful while the project is young.
 
 ## License
 To be updated prior to public release.
