@@ -60,7 +60,7 @@ jobs:
           nox -s unit_tests
 
   integration-tests:
-    runs-on: Grainger-4cpu-linux-runner
+    runs-on: larger_runner
     needs: unit-tests
     steps:
       - uses: actions/checkout@v5
@@ -130,7 +130,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: mock-secret
 
   e2e-python-tests:
-    runs-on: Grainger-4cpu-linux-runner
+    runs-on: larger_runner
     needs: [unit-tests, integration-tests]
     strategy:
       fail-fast: true
@@ -175,7 +175,7 @@ jobs:
           nox -s "${{ matrix.test }}"
 
   e2e-triton-test:
-    runs-on: Grainger-4cpu-linux-runner
+    runs-on: larger_runner
     timeout-minutes: 60
     needs: [unit-tests, integration-tests]
     strategy:
